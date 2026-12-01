@@ -14,8 +14,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"gorgs/internal/github"
-	"gorgs/internal/stats"
+	"github.com/henriquepw/gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/stats"
 )
 
 const sideWidth = 30

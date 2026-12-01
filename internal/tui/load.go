@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gorgs/internal/cache"
-	"gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/cache"
+	"github.com/henriquepw/gorgs/internal/github"
 )
 
 type (

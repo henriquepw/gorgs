@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/github"
 	_ "modernc.org/sqlite"
 )
 

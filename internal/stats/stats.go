@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/github"
 )
 
 type Filter struct{ Author, Repo string }

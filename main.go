@@ -9,7 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gorgs/internal/tui"
+	"github.com/henriquepw/gorgs/internal/tui"
 )
 
 func main() {

@@ -1,4 +1,4 @@
-module gorgs
+module github.com/henriquepw/gorgs
 
 go 1.27.4
 

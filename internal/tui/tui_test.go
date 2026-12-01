@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/github"
 )
 
 func TestLevels(t *testing.T) {

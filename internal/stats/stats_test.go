@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"gorgs/internal/github"
+	"github.com/henriquepw/gorgs/internal/github"
 )
 
 func TestSummarize(t *testing.T) {
