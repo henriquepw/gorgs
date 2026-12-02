@@ -301,7 +301,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // toggleExcluded leaves the selected repo out of every count, or brings it back.
 func (m model) toggleExcluded() model {
 	i := m.repos.Cursor()
-	if i >= len(m.repoNames) {
+	if i < 0 || i >= len(m.repoNames) {
 		return m
 	}
 	repo := m.repoNames[i]
@@ -328,22 +328,22 @@ func (m model) enter() (tea.Model, tea.Cmd) {
 			m.refresh()
 		}
 	case tabRepos:
-		if i := m.repos.Cursor(); i < len(m.repoNames) {
+		if i := m.repos.Cursor(); i >= 0 && i < len(m.repoNames) {
 			m.filter.Repo, m.tab = m.repoNames[i], tabSummary
 			m.refresh()
 		}
 	case tabPRs:
-		if i := m.prs.Cursor(); i < len(m.sum.PRList) {
+		if i := m.prs.Cursor(); i >= 0 && i < len(m.sum.PRList) {
 			p := m.sum.PRList[i]
 			_ = exec.Command("gh", "pr", "view", "--web", "-R", m.org+"/"+p.Repo, itoa(p.Number)).Start()
 		}
 	case tabProject:
 		if m.sideFocus {
-			if i := m.side.Cursor(); i < len(m.projects) {
+			if i := m.side.Cursor(); i >= 0 && i < len(m.projects) {
 				m.projLoading, m.sideFocus = true, false
 				return m, fetchProject(m.org, m.projects[i].Number)
 			}
-		} else if i := m.proj.Cursor(); i < len(m.sum.Project.Items) {
+		} else if i := m.proj.Cursor(); i >= 0 && i < len(m.sum.Project.Items) {
 			it := m.sum.Project.Items[i]
 			if kind := map[string]string{"ISSUE": "issue", "PULL_REQUEST": "pr"}[it.Kind]; kind != "" {
 				_ = exec.Command("gh", kind, "view", "--web", "-R", m.org+"/"+it.Repo, itoa(it.Number)).Start()

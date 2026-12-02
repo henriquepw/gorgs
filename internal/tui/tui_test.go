@@ -57,3 +57,11 @@ func TestToggleExcluded(t *testing.T) {
 		t.Fatalf("restore: commits %d, saved %v", m.sum.Commits, saved)
 	}
 }
+
+func TestEnterOnEmptyProject(t *testing.T) {
+	m := New(nil, "acme", nil, time.Time{}, time.Now())
+	m.loaded, m.tab, m.sideFocus = true, tabProject, false
+	m.data.Project = &github.Project{Title: "vazio"}
+	m.refresh() // no items leaves the table cursor at -1
+	m.enter()
+}
