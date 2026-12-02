@@ -45,6 +45,11 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("project: %+v, ana %+v", p, s.People["ana"])
 	}
 
+	w := Summarize(Without(d, map[string]bool{"web": true}), Filter{}, day(1), day(10))
+	if w.Commits != 2 || w.PRs != 1 || len(w.Repos) != 1 || len(w.Project.Items) != 2 || len(d.Commits) != 3 {
+		t.Fatalf("without web: %+v", w.Counts)
+	}
+
 	f := Summarize(d, Filter{Author: "ana", Repo: "api"}, day(1), day(10))
 	if f.Commits != 1 || f.PRs != 1 || f.Reviews != 0 || len(f.Repos) != 1 || len(f.Project.Items) != 2 {
 		t.Fatalf("filtered: %+v", f.Counts)

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"database/sql"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,21 +54,16 @@ func fetchProject(org string, number int) tea.Cmd {
 func next(ch <-chan tea.Msg) tea.Cmd { return func() tea.Msg { return <-ch } }
 
 // load sends progressMsgs on ch and ends with a dataMsg.
-func load(org string, exclude []string, since, until time.Time, ch chan<- tea.Msg) {
-	d, err := fetch(org, exclude, since, until, func(done, total int) { ch <- progressMsg{done, total} })
+func load(db *sql.DB, org string, exclude []string, since, until time.Time, ch chan<- tea.Msg) {
+	d, err := fetch(db, org, exclude, since, until, func(done, total int) { ch <- progressMsg{done, total} })
 	ch <- dataMsg{d, err}
 }
 
-func fetch(org string, exclude []string, since, until time.Time, progress func(done, total int)) (github.Data, error) {
+func fetch(db *sql.DB, org string, exclude []string, since, until time.Time, progress func(done, total int)) (github.Data, error) {
 	repos, err := github.ListRepos(org, exclude)
 	if err != nil {
 		return github.Data{}, err
 	}
 	progress(0, len(repos))
-	db, err := cache.Open()
-	if err != nil {
-		return github.Data{}, err
-	}
-	defer db.Close()
 	return cache.FetchAll(db, org, repos, since, until, func(n int) { progress(n, len(repos)) })
 }

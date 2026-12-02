@@ -2,9 +2,12 @@ package tui
 
 import (
 	"cmp"
+	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/henriquepw/gorgs/internal/cache"
 	"github.com/henriquepw/gorgs/internal/github"
 	"github.com/henriquepw/gorgs/internal/stats"
 )
@@ -34,12 +38,14 @@ var (
 	bold      = lipgloss.NewStyle().Bold(true)
 	faint     = lipgloss.NewStyle().Faint(true)
 	warn      = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
+	removed   = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	activeTab = lipgloss.NewStyle().Bold(true).Foreground(accent).Padding(0, 1).Underline(true)
 	idleTab   = lipgloss.NewStyle().Faint(true).Padding(0, 1)
 	cardBox   = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1).Width(26)
 )
 
 type model struct {
+	db           *sql.DB
 	org          string // empty while picking
 	exclude      []string
 	since, until time.Time // until is exclusive
@@ -57,6 +63,8 @@ type model struct {
 	sum                stats.Summary
 	people, repos, prs table.Model
 	proj               table.Model
+	repoNames          []string // repos table order
+	excluded           map[string]bool
 	projects           []github.ProjectRef
 	side               table.Model
 	sideFocus          bool
@@ -65,13 +73,13 @@ type model struct {
 }
 
 // New starts on the org picker when org is empty.
-func New(org string, exclude []string, since, until time.Time) model {
+func New(db *sql.DB, org string, exclude []string, since, until time.Time) model {
 	tbl := func(cols ...table.Column) table.Model {
 		return table.New(table.WithColumns(cols), table.WithFocused(true))
 	}
 	n := func(title string) table.Column { return table.Column{Title: title, Width: 8} }
 	return model{
-		org: org, exclude: exclude, since: since, until: until, sideFocus: true,
+		db: db, org: org, exclude: exclude, since: since, until: until, sideFocus: true,
 		spin:   spinner.New(spinner.WithSpinner(spinner.Dot)),
 		orgs:   tbl(table.Column{Title: "Organização", Width: 40}),
 		side:   tbl(table.Column{Title: "Projeto", Width: sideWidth - 2}),
@@ -91,13 +99,14 @@ func (m model) Init() tea.Cmd {
 
 func (m model) pick(org string) (model, tea.Cmd) {
 	m.org = org
+	m.excluded, m.err = cache.Excluded(m.db, org)
 	m.ch = make(chan tea.Msg, 64)
-	go load(org, m.exclude, m.since, m.until, m.ch)
+	go load(m.db, org, m.exclude, m.since, m.until, m.ch)
 	return m, tea.Batch(next(m.ch), listProjects(org))
 }
 
 func (m *model) refresh() {
-	m.sum = stats.Summarize(m.data, m.filter, m.since, m.until)
+	m.sum = stats.Summarize(stats.Without(m.data, m.excluded), m.filter, m.since, m.until)
 	var rows []table.Row
 	for _, k := range stats.SortedKeys(m.sum.People) {
 		c := m.sum.People[k]
@@ -105,9 +114,22 @@ func (m *model) refresh() {
 	}
 	m.people.SetRows(rows)
 	rows = nil
-	for _, k := range stats.SortedKeys(m.sum.Repos) {
-		c := m.sum.Repos[k]
-		rows = append(rows, table.Row{k, itoa(c.Commits), itoa(c.Add), itoa(c.Del), itoa(c.PRs), itoa(c.Merged), itoa(c.Open), itoa(c.Issues), itoa(len(c.Authors))})
+	repoRow := func(k string, c *stats.Counts) table.Row {
+		return table.Row{k, itoa(c.Commits), itoa(c.Add), itoa(c.Del), itoa(c.PRs), itoa(c.Merged), itoa(c.Open), itoa(c.Issues), itoa(len(c.Authors))}
+	}
+	m.repoNames = stats.SortedKeys(m.sum.Repos)
+	for _, k := range m.repoNames {
+		rows = append(rows, repoRow(k, m.sum.Repos[k]))
+	}
+	// excluded repos stay listed, last and red, so they can be brought back
+	all := stats.Summarize(m.data, m.filter, m.since, m.until).Repos
+	for _, k := range slices.Sorted(maps.Keys(m.excluded)) {
+		row := repoRow(k, cmp.Or(all[k], &stats.Counts{Authors: map[string]bool{}}))
+		for i := range row {
+			row[i] = removed.Render(row[i])
+		}
+		rows = append(rows, row)
+		m.repoNames = append(m.repoNames, k)
 	}
 	m.repos.SetRows(rows)
 	rows = nil
@@ -250,6 +272,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.filter = stats.Filter{}
 			m.refresh()
 			return m, nil
+		case "x":
+			if m.tab == tabRepos {
+				return m.toggleExcluded(), nil
+			}
 		case "enter":
 			return m.enter()
 		}
@@ -272,6 +298,27 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// toggleExcluded leaves the selected repo out of every count, or brings it back.
+func (m model) toggleExcluded() model {
+	i := m.repos.Cursor()
+	if i >= len(m.repoNames) {
+		return m
+	}
+	repo := m.repoNames[i]
+	if err := cache.SetExcluded(m.db, m.org, repo, !m.excluded[repo]); err != nil {
+		m.err = err
+		return m
+	}
+	if m.excluded[repo] {
+		delete(m.excluded, repo)
+	} else {
+		m.excluded[repo] = true
+	}
+	m.refresh()
+	m.repos.SetCursor(i)
+	return m
+}
+
 // enter drills into a person or repo, or opens the selected PR in the browser.
 func (m model) enter() (tea.Model, tea.Cmd) {
 	switch m.tab {
@@ -281,8 +328,8 @@ func (m model) enter() (tea.Model, tea.Cmd) {
 			m.refresh()
 		}
 	case tabRepos:
-		if r := m.repos.SelectedRow(); r != nil {
-			m.filter.Repo, m.tab = r[0], tabSummary
+		if i := m.repos.Cursor(); i < len(m.repoNames) {
+			m.filter.Repo, m.tab = m.repoNames[i], tabSummary
 			m.refresh()
 		}
 	case tabPRs:
@@ -344,7 +391,7 @@ func (m model) render() string {
 		body = m.project()
 	}
 
-	help := "tab/←→ abas · ↑↓ navegar · enter filtra (pessoa/repo) ou abre no browser · p projetos · esc limpa filtro · q sai"
+	help := "tab/←→ abas · ↑↓ navegar · enter filtra (pessoa/repo) ou abre no browser · x exclui repo · p projetos · esc limpa filtro · q sai"
 	if m.err != nil {
 		help = warn.Render("⚠ "+strings.SplitN(m.err.Error(), "\n", 2)[0]) + "\n" + help
 	}

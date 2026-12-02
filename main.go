@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/henriquepw/gorgs/internal/cache"
 	"github.com/henriquepw/gorgs/internal/tui"
 )
 
@@ -27,7 +28,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "invalid period, use YYYY-MM-DD with since <= until")
 		os.Exit(2)
 	}
-	m := tui.New(flag.Arg(0), strings.Split(*exclude, ","), from, to.AddDate(0, 0, 1))
+	db, err := cache.Open()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cache:", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	m := tui.New(db, flag.Arg(0), strings.Split(*exclude, ","), from, to.AddDate(0, 0, 1))
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

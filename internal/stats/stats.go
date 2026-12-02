@@ -176,3 +176,16 @@ func SortedKeys(m map[string]*Counts) []string {
 	slices.SortFunc(keys, func(a, b string) int { return cmp.Or(score(m[b])-score(m[a]), strings.Compare(a, b)) })
 	return keys
 }
+
+// Without drops everything that belongs to the given repos.
+func Without(d github.Data, repos map[string]bool) github.Data {
+	d.Commits = slices.DeleteFunc(slices.Clone(d.Commits), func(c github.Commit) bool { return repos[c.Repo] })
+	d.PRs = slices.DeleteFunc(slices.Clone(d.PRs), func(p github.PR) bool { return repos[p.Repo] })
+	d.Issues = slices.DeleteFunc(slices.Clone(d.Issues), func(i github.Issue) bool { return repos[i.Repo] })
+	if d.Project != nil {
+		p := *d.Project
+		p.Items = slices.DeleteFunc(slices.Clone(p.Items), func(i github.Item) bool { return repos[i.Repo] })
+		d.Project = &p
+	}
+	return d
+}

@@ -34,7 +34,8 @@ func Open() (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1) // sqlite allows one writer, this serializes the workers
 	_, err = db.Exec(`create table if not exists records(org text, kind text, repo text, key text, data blob, primary key(org, kind, repo, key));
-create table if not exists synced(org text, repo text, since integer, at integer, primary key(org, repo))`)
+create table if not exists synced(org text, repo text, since integer, at integer, primary key(org, repo));
+create table if not exists excluded(org text, repo text, primary key(org, repo))`)
 	return db, err
 }
 
@@ -147,4 +148,31 @@ func FetchAll(db *sql.DB, org string, repos []string, since, until time.Time, pr
 	wg.Wait()
 	d, err := load(db, org, repos, since, until)
 	return d, errors.Join(append(errs, err)...)
+}
+
+// Excluded lists the repos left out of the counts.
+func Excluded(db *sql.DB, org string) (map[string]bool, error) {
+	out := map[string]bool{}
+	rows, err := db.Query(`select repo from excluded where org = ?`, org)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			return out, err
+		}
+		out[r] = true
+	}
+	return out, rows.Err()
+}
+
+func SetExcluded(db *sql.DB, org, repo string, excluded bool) error {
+	q := `delete from excluded where org = ? and repo = ?`
+	if excluded {
+		q = `insert or ignore into excluded values (?, ?)`
+	}
+	_, err := db.Exec(q, org, repo)
+	return err
 }
