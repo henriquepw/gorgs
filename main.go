@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	since := flag.String("since", time.Now().AddDate(-1, 0, 0).Format(time.DateOnly), "start date (YYYY-MM-DD)")
+	since := flag.String("since", fmt.Sprintf("%d-01-01", time.Now().Year()), "start date (YYYY-MM-DD)")
 	until := flag.String("until", time.Now().Format(time.DateOnly), "end date, inclusive (YYYY-MM-DD)")
 	exclude := flag.String("exclude", "", "comma-separated repos to skip")
 	flag.Usage = func() {
